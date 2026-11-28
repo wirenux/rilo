@@ -32,7 +32,19 @@
     - [x] search in `~/.rilorc`
 - [x] ctrl-g: go to line X (using prompt)
 - [ ] when typing `(` or `{` or `[` auto complete with the other one
-- [ ] current line number higlighted / change color to White
+- [x] current line number higlighted / change color to White
+- [ ] add ctrl+/ or ctrl+k to comment the line using `singleline_comment_start`
+    - [ ] place the cursor at start of the line
+    - [ ] add the comment sign
+    - [ ] add a space
+- [ ] add --version
+- [ ] add `rilo file.rs +46` to open and go to the line (here the `+` is just decoration)
+- [ ] add input with pipe: `cat file | rilo -` (here the `-` say that we use the pipe entry)
+    - [ ] add open w/ stdin
+- [ ] add command bar with ctrl-p
+    - [ ] save
+    - [ ] goto XX
+    - [ ] version
 
 - [x] make the editor about 1000 lines of code
 

@@ -1041,9 +1041,14 @@ fn draw_rows(out: &mut impl Write, config: &EditorConfig) -> io::Result<()> {
         let file_row = (y as usize) + (config.row_offset as usize);
         if gutter > 0 {
             if file_row < config.rows.len() {
+                let color = if file_row == config.cursor_y as usize {
+                    Color::Grey
+                } else {
+                    Color::DarkGrey
+                };
                 queue!(
                     out,
-                    SetForegroundColor(Color::DarkGrey),
+                    SetForegroundColor(color),
                     Print(format!("{:>w$} ", file_row + 1, w = gutter - 1)),
                     ResetColor,
                 )?;
