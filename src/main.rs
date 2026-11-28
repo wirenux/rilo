@@ -897,6 +897,29 @@ impl EditorConfig {
     fn text_cols(&self) -> u16 {
         self.terminal_cols.saturating_sub(self.gutter_width())
     }
+
+    fn goto_lines(&mut self) -> io::Result<()> {
+        let Some(input) = self.prompt("Go to lines: {}")? else {
+            return Ok(());
+        };
+
+        let Ok(line) = input.trim().parse::<usize>() else {
+            self.set_status_message("Warning: Not a valide number");
+            return Ok(());
+        };
+
+        if self.rows.is_empty() {
+            return Ok(());
+        }
+
+        let target = line.clamp(1, self.rows.len()) - 1;
+        self.cursor_y = target as u16;
+
+        let row_len = self.rows[target].chars.chars().count() as u16;
+        self.cursor_x = self.cursor_x.min(row_len);
+
+        Ok(())
+    }
 }
 
 fn clear_screen() -> io::Result<()> {
@@ -1304,6 +1327,10 @@ fn main() -> io::Result<()> {
 
                 KeyCode::Char('s') if modifiers.contains(KeyModifiers::CONTROL) => {
                     editor_config.save()?
+                }
+
+                KeyCode::Char('g') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    editor_config.goto_lines()?
                 }
 
                 KeyCode::Right | KeyCode::Down => {
