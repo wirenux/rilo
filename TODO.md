@@ -31,7 +31,8 @@
 - [x] auto-indent
     - [x] search in `~/.rilorc`
 - [x] ctrl-g: go to line X (using prompt)
-- [ ] when typing `(` or `{` or `[` auto complete with the other one
+- [x] when typing `(` or `{` or `[` auto complete with the other one
+- [x] when deleting a `(` or `{` or `[` remove the other one
 - [x] current line number higlighted / change color to White
 - [x] add ctrl+/ or ctrl+k to comment the line using `singleline_comment_start`
     - [x] place the cursor at start of the line
