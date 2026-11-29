@@ -571,8 +571,16 @@ impl EditorConfig {
 
         if cx > 0 {
             let before = self.rows[cy].chars.chars().nth(cx - 1);
+            let after = self.rows[cy].chars.chars().nth(cx);
 
-            let is_pair = matches!(before, Some('(') | Some('[') | Some('"') | Some('\''));
+            let is_pair = matches!(
+                (before, after),
+                (Some('('), Some(')'))
+                    | (Some('['), Some(']'))
+                    | (Some('{'), Some('}'))
+                    | (Some('"'), Some('"'))
+                    | (Some('\''), Some('\''))
+            );
 
             if is_pair {
                 self.rows[cy].del_char(cx, self.syntax, self.tab_stop);
