@@ -428,7 +428,7 @@ impl EditorConfig {
         })
     }
 
-    fn open(&mut self, path: &str) -> io::Result<()> {
+    fn open(&mut self, path: &str, lines: u16) -> io::Result<()> {
         self.filename = path.to_string();
 
         self.select_syntax_highlight();
@@ -438,6 +438,8 @@ impl EditorConfig {
             .lines()
             .map(|line| EditorRow::new(line.to_string(), self.syntax, self.tab_stop))
             .collect();
+
+        self.cursor_y = lines;
 
         self.update_all_syntax();
         self.dirty = false;
@@ -1273,6 +1275,9 @@ fn is_separator(c: char) -> bool {
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
     let file_path = args.get(1);
+    let file_line: u16 = args.get(2).unwrap().parse().expect("error");
+
+    eprintln!("{:?}", file_line);
 
     let mut editor_config = EditorConfig::new()?;
 
@@ -1282,7 +1287,7 @@ fn main() -> io::Result<()> {
 
     // check for file
     if let Some(path) = file_path {
-        editor_config.open(path)?;
+        editor_config.open(path, file_line - 1)?;
     }
 
     if editor_config.status_message.is_empty() {

@@ -38,7 +38,7 @@
     - [ ] add the comment sign
     - [ ] add a space
 - [ ] add --version
-- [ ] add `rilo file.rs +46` to open and go to the line (here the `+` is just decoration)
+- [x] add `rilo file.rs +46` to open and go to the line (here the `+` is just decoration)
 - [ ] add input with pipe: `cat file | rilo -` (here the `-` say that we use the pipe entry)
     - [ ] add open w/ stdin
 - [ ] add command bar with ctrl-p
