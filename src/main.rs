@@ -1122,6 +1122,9 @@ fn welcome_lines() -> Vec<Vec<(String, Color)>> {
         ("Ctrl-Shift-S", "to save as..."),
         ("  (Ctrl-O)", "to save as..."),
         ("Ctrl-F", "to search"),
+        ("Ctrl-P", "to open the command prompt"),
+        ("Ctrl-K", "to comment a line"),
+        ("Ctrl-G", "to go to a lines"),
         ("Ctrl-C", "to quit"),
         ("Esc", "to clear search/prompt"),
     ];
