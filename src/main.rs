@@ -526,15 +526,39 @@ impl EditorConfig {
                 .push(EditorRow::new(String::new(), self.syntax, self.tab_stop));
         }
 
+        let cx = self.cursor_x as usize;
+        let cy = self.cursor_y as usize;
+
+        let next = self.rows[cy].chars.chars().nth(cx);
+
+        if matches!(c, ')' | '}' | ']' | '"' | '\'') && next == Some(c) {
+            self.cursor_x += 1;
+            return;
+        }
+
         self.rows[self.cursor_y as usize].insert_char(
             self.cursor_x as usize,
             c,
             self.syntax,
             self.tab_stop,
         );
+        self.cursor_x += 1;
+
+        let closing = match c {
+            '(' => Some(')'),
+            '{' => Some('}'),
+            '[' => Some(']'),
+            '"' => Some('"'),
+            '\'' => Some('\''),
+            _ => None,
+        };
+
+        if let Some(close) = closing {
+            self.rows[cy].insert_char(self.cursor_x as usize, close, self.syntax, self.tab_stop);
+        }
+
         self.dirty = true;
         self.update_all_syntax();
-        self.cursor_x += 1;
     }
 
     fn del_char(&mut self) {
@@ -546,6 +570,14 @@ impl EditorConfig {
         }
 
         if cx > 0 {
+            let before = self.rows[cy].chars.chars().nth(cx - 1);
+
+            let is_pair = matches!(before, Some('(') | Some('[') | Some('"') | Some('\''));
+
+            if is_pair {
+                self.rows[cy].del_char(cx, self.syntax, self.tab_stop);
+            }
+
             self.rows[cy].del_char(cx - 1, self.syntax, self.tab_stop);
             self.cursor_x -= 1;
         } else {
