@@ -439,7 +439,11 @@ impl EditorConfig {
             .map(|line| EditorRow::new(line.to_string(), self.syntax, self.tab_stop))
             .collect();
 
-        self.cursor_y = lines;
+        if lines > self.rows.len() as u16 {
+            self.cursor_y = (self.rows.len() - 1) as u16;
+        } else {
+            self.cursor_y = lines;
+        }
 
         self.update_all_syntax();
         self.dirty = false;
@@ -851,7 +855,7 @@ impl EditorConfig {
 
         for line in reader.lines() {
             let line = line?;
-            eprintln!("{line}");
+            // DEBUG: eprintln!("{line}");
             let trimmed = line.trim();
 
             if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -1275,9 +1279,7 @@ fn is_separator(c: char) -> bool {
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
     let file_path = args.get(1);
-    let file_line: u16 = args.get(2).unwrap().parse().expect("error");
-
-    eprintln!("{:?}", file_line);
+    let file_line: u16 = args.get(2).unwrap().parse().expect("Invalid Number");
 
     let mut editor_config = EditorConfig::new()?;
 
