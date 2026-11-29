@@ -43,10 +43,17 @@
 - [x] add `rilo file.rs +46` to open and go to the line (here the `+` is just decoration)
 - [x] add input with pipe: `cat file | rilo -` (here the `-` say that we use the pipe entry)
     - [x] add open w/ stdin
-- [ ] add command bar with ctrl-p
-    - [ ] save
-    - [ ] goto XX
-    - [ ] version
+- [x] add command bar with ctrl-p
+    - [x] save | w
+    - [x] saveas
+    - [x] goto XX
+    - [x] version
+    - [x] reload
+    - [x] set number on/off
+    - [x] set syntax rust|python|c|none
+    - [x] add color for "command:"
+
+- [-] add markdown highlight support (to much code for nothing)
 
 - [x] make the editor about 1000 lines of code
 

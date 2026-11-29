@@ -937,7 +937,7 @@ impl EditorConfig {
         };
 
         let Ok(line) = input.trim().parse::<usize>() else {
-            self.set_status_message("Warning: Not a valide number");
+            self.set_status_message("Error: Not a valide number");
             return Ok(());
         };
 
@@ -1016,6 +1016,50 @@ impl EditorConfig {
         self.rows[cy].update_render(self.syntax, self.tab_stop);
         self.update_all_syntax();
         self.dirty = true;
+    }
+
+    fn set_syntax(&mut self, name: &str) {
+        if name == "none" {
+            self.syntax = None;
+        } else if let Some(syntax) = HLDB.iter().find(|s| s.filetype == name) {
+            self.syntax = Some(syntax);
+        } else {
+            self.set_status_message("Error: Unknown syntax");
+            return;
+        }
+
+        self.update_all_syntax();
+        if !self.search_query.is_empty() {
+            self.highlight_match();
+        }
+    }
+
+    fn command_prompt(&mut self) -> io::Result<()> {
+        let Some(input) = self.prompt("Command: {}")? else {
+            return Ok(());
+        };
+
+        let mut parts = input.split_whitespace();
+        let cmd = parts.next().unwrap_or("");
+        let args: Vec<&str> = parts.collect();
+
+        match (cmd, args.as_slice()) {
+            ("save", []) | ("w", []) => self.save()?,
+            ("saveas", []) => self.save_as()?,
+            ("version", []) => self.set_status_message(&format!("Info: Version {}", RILO_VERSION)),
+            ("goto", [n]) => match n.parse::<usize>() {
+                Ok(line) => self.go_to_lines(line),
+                Err(_) => self.set_status_message("Error: Not a valid number"),
+            },
+            ("set", ["number", v]) => self.show_lines_number = *v == "on",
+            ("set", ["syntax", n]) => self.set_syntax(n),
+            ("reload", []) => self.parse_config()?,
+            _ => self.set_status_message(&format!("Warning: Unknown command '{}'", input.trim())),
+        }
+
+        // DEBUG: eprintln!("{input}");
+
+        Ok(())
     }
 }
 
@@ -1278,6 +1322,14 @@ fn draw_status_bar(out: &mut impl Write, config: &EditorConfig) -> io::Result<()
 fn draw_message_bar(out: &mut impl Write, config: &EditorConfig) -> io::Result<()> {
     queue!(out, Clear(ClearType::UntilNewLine))?;
 
+    let prefixes = [
+        ("Warning:", Color::Yellow),
+        ("Error:", Color::Red),
+        ("Info:", Color::Blue),
+        ("Help:", Color::Cyan),
+        ("Command:", Color::Green),
+    ];
+
     if let Some(time) = config.status_message_time
         && time.elapsed() < Duration::from_secs(3)
     {
@@ -1286,45 +1338,18 @@ fn draw_message_bar(out: &mut impl Write, config: &EditorConfig) -> io::Result<(
         let print_len = message_len.min(cols);
 
         let display_message: String = config.status_message.chars().take(print_len).collect();
-        if display_message.starts_with("Warning:") {
+        if let Some((label, color)) = prefixes
+            .iter()
+            .find(|(label, _)| display_message.starts_with(label))
+        {
             queue!(
                 out,
                 SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Yellow),
-                Print("Warning:"),
+                SetForegroundColor(*color),
+                Print(label),
                 SetAttribute(Attribute::Reset),
                 ResetColor,
-                Print(&display_message["Warning:".len()..])
-            )?;
-        } else if display_message.starts_with("Error:") {
-            queue!(
-                out,
-                SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Red),
-                Print("Error:"),
-                SetAttribute(Attribute::Reset),
-                ResetColor,
-                Print(&display_message["Error:".len()..])
-            )?;
-        } else if display_message.starts_with("Info:") {
-            queue!(
-                out,
-                SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Blue),
-                Print("Info:"),
-                SetAttribute(Attribute::Reset),
-                ResetColor,
-                Print(&display_message["Info:".len()..])
-            )?;
-        } else if display_message.starts_with("Help:") {
-            queue!(
-                out,
-                SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Cyan),
-                Print("Help:"),
-                SetAttribute(Attribute::Reset),
-                ResetColor,
-                Print(&display_message["Help:".len()..])
+                Print(&display_message[label.len()..])
             )?;
         } else {
             queue!(out, Print(display_message))?;
@@ -1472,6 +1497,10 @@ fn main() -> io::Result<()> {
 
                 KeyCode::Char('k') if modifiers.contains(KeyModifiers::CONTROL) => {
                     editor_config.comment_line();
+                }
+
+                KeyCode::Char('p') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    editor_config.command_prompt()?;
                 }
 
                 KeyCode::Right | KeyCode::Down => {
