@@ -149,7 +149,7 @@ rilo file.c     # open a file
 rilo            # empty buffer, Ctrl-S to save as..
 ```
 
-## Boring Stuff
+## Boring Stuff (¬⤙¬ )
 
 ### Use of AI
 
@@ -159,7 +159,7 @@ And when i was stuck on understanding complexe C code.
 
 Everything else is built on my own.
 
-### Credits
+### Credits ₍^. .^₎⟆
 
 This project is created by [@wirenux](https://github.com/wirenux) in [Rust](https://rust-lang.org/), using [crossterm](https://crates.io/crates/crossterm).
 
