@@ -939,6 +939,52 @@ impl EditorConfig {
         self.dirty = true;
         Ok(())
     }
+
+    fn comment_line(&mut self) {
+        let Some(syntax) = self.syntax else {
+            self.set_status_message("Warning: No comment syntax for this file");
+            return;
+        };
+
+        let prefix = syntax.singleline_comment_start;
+        let cy = self.cursor_y as usize;
+        let cx = self.cursor_x as usize;
+
+        if prefix.is_empty() || cy >= self.rows.len() {
+            return;
+        }
+
+        let chars = &self.rows[cy].chars;
+        let indent_len = chars.len() - chars.trim_start().len();
+        let indent_char = chars[..indent_len].chars().count();
+        let rest = &chars[indent_len..];
+
+        if rest.starts_with(prefix) {
+            let mut remove = prefix.len();
+            let mut removed_chars = prefix.chars().count();
+
+            if rest[remove..].starts_with(' ') {
+                remove += 1;
+                removed_chars += 1;
+            }
+            self.rows[cy]
+                .chars
+                .replace_range(indent_len..indent_len + remove, "");
+            if cx > indent_char {
+                self.cursor_x = cx.saturating_sub(removed_chars).max(indent_char) as u16;
+            }
+        } else {
+            let insert = format!("{prefix} ");
+            self.rows[cy].chars.insert_str(indent_len, &insert);
+            if cx >= indent_char {
+                self.cursor_x = (cx + insert.chars().count()) as u16;
+            }
+        }
+
+        self.rows[cy].update_render(self.syntax, self.tab_stop);
+        self.update_all_syntax();
+        self.dirty = true;
+    }
 }
 
 fn clear_screen() -> io::Result<()> {
@@ -1390,6 +1436,10 @@ fn main() -> io::Result<()> {
 
                 KeyCode::Char('g') if modifiers.contains(KeyModifiers::CONTROL) => {
                     editor_config.goto_prompt()?
+                }
+
+                KeyCode::Char('k') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    editor_config.comment_line();
                 }
 
                 KeyCode::Right | KeyCode::Down => {
