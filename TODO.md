@@ -30,9 +30,30 @@
     - [x] able to turn off with `~/.rilorc`
 - [x] auto-indent
     - [x] search in `~/.rilorc`
-- [ ] ctrl-g: go to line X (using prompt)
-- [ ] when typing `(` or `{` or `[` auto complete with the other one
-- [ ] current line number higlighted / change color to White
+- [x] ctrl-g: go to line X (using prompt)
+- [x] when typing `(` or `{` or `[` auto complete with the other one
+- [x] when deleting a `(` or `{` or `[` remove the other one
+- [x] current line number higlighted / change color to White
+- [x] add ctrl+/ or ctrl+k to comment the line using `singleline_comment_start`
+    - [x] place the cursor at start of the line
+    - [x] add the comment sign
+    - [x] add a space
+- [x] add --version / -v
+- [x] add --help / -h
+- [x] add `rilo file.rs +46` to open and go to the line (here the `+` is just decoration)
+- [x] add input with pipe: `cat file | rilo -` (here the `-` say that we use the pipe entry)
+    - [x] add open w/ stdin
+- [x] add command bar with ctrl-p
+    - [x] save | w
+    - [x] saveas
+    - [x] goto XX
+    - [x] version
+    - [x] reload
+    - [x] set number on/off
+    - [x] set syntax rust|python|c|none
+    - [x] add color for "command:"
+
+- [-] add markdown highlight support (to much code for nothing)
 
 - [x] make the editor about 1000 lines of code
 

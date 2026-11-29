@@ -1,6 +1,6 @@
 [package]
 name = "rilo"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "A code editor in the terminal, inspired by kilo"
 license = "MIT"
@@ -11,4 +11,4 @@ categories = ["text-editors", "command-line-utilities"]
 exclude = ["assets/", "test/", "TODO.md"]
 
 [dependencies]
-crossterm = "0.29.0"
+crossterm = { version = "0.29.0", features = ["use-dev-tty"] }

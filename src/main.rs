@@ -9,6 +9,7 @@ use crossterm::{
     },
     terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode, size},
 };
+use std::io::{IsTerminal, Read};
 use std::{
     env::{self},
     fs::File,
@@ -46,11 +47,11 @@ const RUST_HL_KEYWORDS: &[&str] = &[
     "i64|", "i128|", "isize|", "str|", "u8|", "u16|", "u32|", "u64|", "u128|", "usize|",
 ];
 
-const PYTHON_HL_EXTENSION: &[&str] = &[".py", ".pyc"];
+const PYTHON_HL_EXTENSION: &[&str] = &[".py"];
 const PYTHON_HL_KEYWORDS: &[&str] = &[
     "and", "as", "assert", "async", "await", "break", "case", "class", "continue", "def", "del",
     "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is",
-    "lamba", "match", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with",
+    "lambda", "match", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with",
     "yield", "False", "True", "None", "int|", "float|", "bool|", "str|", "list|", "tuple|",
     "dict|", "set|",
 ];
@@ -138,6 +139,14 @@ const HLDB: &[EditorSyntax] = &[
         flags: HL_HIGHLIGHT_NUMBER | HL_HIGHLIGHT_STRING,
     },
 ];
+
+struct RawModeGuard;
+
+impl Drop for RawModeGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+    }
+}
 
 impl EditorRow {
     fn new(chars: String, syntax: Option<&EditorSyntax>, tab_stop: usize) -> Self {
@@ -432,7 +441,14 @@ impl EditorConfig {
         self.filename = path.to_string();
 
         self.select_syntax_highlight();
-        let content = fs::read_to_string(path)?;
+        let content = match fs::read_to_string(path) {
+            Ok(c) => c,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.set_status_message("Info: New file");
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
 
         self.rows = content
             .lines()
@@ -525,15 +541,39 @@ impl EditorConfig {
                 .push(EditorRow::new(String::new(), self.syntax, self.tab_stop));
         }
 
+        let cx = self.cursor_x as usize;
+        let cy = self.cursor_y as usize;
+
+        let next = self.rows[cy].chars.chars().nth(cx);
+
+        if matches!(c, ')' | '}' | ']' | '"' | '\'') && next == Some(c) {
+            self.cursor_x += 1;
+            return;
+        }
+
         self.rows[self.cursor_y as usize].insert_char(
             self.cursor_x as usize,
             c,
             self.syntax,
             self.tab_stop,
         );
+        self.cursor_x += 1;
+
+        let closing = match c {
+            '(' => Some(')'),
+            '{' => Some('}'),
+            '[' => Some(']'),
+            '"' => Some('"'),
+            '\'' => Some('\''),
+            _ => None,
+        };
+
+        if let Some(close) = closing {
+            self.rows[cy].insert_char(self.cursor_x as usize, close, self.syntax, self.tab_stop);
+        }
+
         self.dirty = true;
         self.update_all_syntax();
-        self.cursor_x += 1;
     }
 
     fn del_char(&mut self) {
@@ -545,6 +585,22 @@ impl EditorConfig {
         }
 
         if cx > 0 {
+            let before = self.rows[cy].chars.chars().nth(cx - 1);
+            let after = self.rows[cy].chars.chars().nth(cx);
+
+            let is_pair = matches!(
+                (before, after),
+                (Some('('), Some(')'))
+                    | (Some('['), Some(']'))
+                    | (Some('{'), Some('}'))
+                    | (Some('"'), Some('"'))
+                    | (Some('\''), Some('\''))
+            );
+
+            if is_pair {
+                self.rows[cy].del_char(cx, self.syntax, self.tab_stop);
+            }
+
             self.rows[cy].del_char(cx - 1, self.syntax, self.tab_stop);
             self.cursor_x -= 1;
         } else {
@@ -650,13 +706,13 @@ impl EditorConfig {
 
         match fs::write(&self.filename, content) {
             Ok(()) => {
-                self.set_status_message(&format!("Info: {} bytes written to disk", len));
+                self.set_status_message(&format!("Info: {len} bytes written to disk"));
                 self.dirty = false;
                 Ok(())
             }
             Err(e) => {
-                self.set_status_message(&format!("Error: Can't save ! {}", e));
-                Err(e)
+                self.set_status_message(&format!("Error: Can't save ! {e}"));
+                Ok(())
             }
         }
     }
@@ -849,7 +905,7 @@ impl EditorConfig {
 
         for line in reader.lines() {
             let line = line?;
-            eprintln!("{line}");
+            // DEBUG: eprintln!("{line}");
             let trimmed = line.trim();
 
             if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -897,6 +953,137 @@ impl EditorConfig {
     fn text_cols(&self) -> u16 {
         self.terminal_cols.saturating_sub(self.gutter_width())
     }
+
+    fn goto_prompt(&mut self) -> io::Result<()> {
+        let Some(input) = self.prompt("Go to line: {}")? else {
+            return Ok(());
+        };
+
+        let Ok(line) = input.trim().parse::<usize>() else {
+            self.set_status_message("Error: Not a valid number");
+            return Ok(());
+        };
+
+        self.go_to_lines(line);
+
+        Ok(())
+    }
+
+    fn go_to_lines(&mut self, line: usize) {
+        if self.rows.is_empty() {
+            return;
+        }
+
+        let target = line.clamp(1, self.rows.len()) - 1;
+        self.cursor_y = target as u16;
+
+        let row_len = self.rows[target].chars.chars().count() as u16;
+        self.cursor_x = self.cursor_x.min(row_len);
+    }
+
+    fn open_stdin(&mut self) -> io::Result<()> {
+        let mut content = String::new();
+        io::stdin().read_to_string(&mut content)?;
+
+        self.rows = content
+            .lines()
+            .map(|line| EditorRow::new(line.to_string(), self.syntax, self.tab_stop))
+            .collect();
+
+        self.update_all_syntax();
+        self.dirty = true;
+        Ok(())
+    }
+
+    fn comment_line(&mut self) {
+        let Some(syntax) = self.syntax else {
+            self.set_status_message("Warning: No comment syntax for this file");
+            return;
+        };
+
+        let prefix = syntax.singleline_comment_start;
+        let cy = self.cursor_y as usize;
+        let cx = self.cursor_x as usize;
+
+        if prefix.is_empty() || cy >= self.rows.len() {
+            return;
+        }
+
+        let chars = &self.rows[cy].chars;
+        let indent_len = chars.len() - chars.trim_start().len();
+        let indent_char = chars[..indent_len].chars().count();
+        let rest = &chars[indent_len..];
+
+        if rest.starts_with(prefix) {
+            let mut remove = prefix.len();
+            let mut removed_chars = prefix.chars().count();
+
+            if rest[remove..].starts_with(' ') {
+                remove += 1;
+                removed_chars += 1;
+            }
+            self.rows[cy]
+                .chars
+                .replace_range(indent_len..indent_len + remove, "");
+            if cx > indent_char {
+                self.cursor_x = cx.saturating_sub(removed_chars).max(indent_char) as u16;
+            }
+        } else {
+            let insert = format!("{prefix} ");
+            self.rows[cy].chars.insert_str(indent_len, &insert);
+            if cx >= indent_char {
+                self.cursor_x = (cx + insert.chars().count()) as u16;
+            }
+        }
+
+        self.rows[cy].update_render(self.syntax, self.tab_stop);
+        self.update_all_syntax();
+        self.dirty = true;
+    }
+
+    fn set_syntax(&mut self, name: &str) {
+        if name == "none" {
+            self.syntax = None;
+        } else if let Some(syntax) = HLDB.iter().find(|s| s.filetype == name) {
+            self.syntax = Some(syntax);
+        } else {
+            self.set_status_message("Error: Unknown syntax");
+            return;
+        }
+
+        self.update_all_syntax();
+        if !self.search_query.is_empty() {
+            self.highlight_match();
+        }
+    }
+
+    fn command_prompt(&mut self) -> io::Result<()> {
+        let Some(input) = self.prompt("Command: {}")? else {
+            return Ok(());
+        };
+
+        let mut parts = input.split_whitespace();
+        let cmd = parts.next().unwrap_or("");
+        let args: Vec<&str> = parts.collect();
+
+        match (cmd, args.as_slice()) {
+            ("save", []) | ("w", []) => self.save()?,
+            ("saveas", []) => self.save_as()?,
+            ("version", []) => self.set_status_message(&format!("Info: Version {}", RILO_VERSION)),
+            ("goto", [n]) => match n.parse::<usize>() {
+                Ok(line) => self.go_to_lines(line),
+                Err(_) => self.set_status_message("Error: Not a valid number"),
+            },
+            ("set", ["number", v]) => self.show_lines_number = *v == "on",
+            ("set", ["syntax", n]) => self.set_syntax(n),
+            ("reload", []) => self.parse_config()?,
+            _ => self.set_status_message(&format!("Warning: Unknown command '{}'", input.trim())),
+        }
+
+        // DEBUG: eprintln!("{input}");
+
+        Ok(())
+    }
 }
 
 fn clear_screen() -> io::Result<()> {
@@ -935,6 +1122,9 @@ fn welcome_lines() -> Vec<Vec<(String, Color)>> {
         ("Ctrl-Shift-S", "to save as..."),
         ("  (Ctrl-O)", "to save as..."),
         ("Ctrl-F", "to search"),
+        ("Ctrl-P", "to open the command prompt"),
+        ("Ctrl-K", "to comment a line"),
+        ("Ctrl-G", "to go to a lines"),
         ("Ctrl-C", "to quit"),
         ("Esc", "to clear search/prompt"),
     ];
@@ -1018,9 +1208,14 @@ fn draw_rows(out: &mut impl Write, config: &EditorConfig) -> io::Result<()> {
         let file_row = (y as usize) + (config.row_offset as usize);
         if gutter > 0 {
             if file_row < config.rows.len() {
+                let color = if file_row == config.cursor_y as usize {
+                    Color::Grey
+                } else {
+                    Color::DarkGrey
+                };
                 queue!(
                     out,
-                    SetForegroundColor(Color::DarkGrey),
+                    SetForegroundColor(color),
                     Print(format!("{:>w$} ", file_row + 1, w = gutter - 1)),
                     ResetColor,
                 )?;
@@ -1153,6 +1348,14 @@ fn draw_status_bar(out: &mut impl Write, config: &EditorConfig) -> io::Result<()
 fn draw_message_bar(out: &mut impl Write, config: &EditorConfig) -> io::Result<()> {
     queue!(out, Clear(ClearType::UntilNewLine))?;
 
+    let prefixes = [
+        ("Warning:", Color::Yellow),
+        ("Error:", Color::Red),
+        ("Info:", Color::Blue),
+        ("Help:", Color::Cyan),
+        ("Command:", Color::Green),
+    ];
+
     if let Some(time) = config.status_message_time
         && time.elapsed() < Duration::from_secs(3)
     {
@@ -1161,45 +1364,18 @@ fn draw_message_bar(out: &mut impl Write, config: &EditorConfig) -> io::Result<(
         let print_len = message_len.min(cols);
 
         let display_message: String = config.status_message.chars().take(print_len).collect();
-        if display_message.starts_with("Warning:") {
+        if let Some((label, color)) = prefixes
+            .iter()
+            .find(|(label, _)| display_message.starts_with(label))
+        {
             queue!(
                 out,
                 SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Yellow),
-                Print("Warning:"),
+                SetForegroundColor(*color),
+                Print(label),
                 SetAttribute(Attribute::Reset),
                 ResetColor,
-                Print(&display_message["Warning:".len()..])
-            )?;
-        } else if display_message.starts_with("Error:") {
-            queue!(
-                out,
-                SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Red),
-                Print("Error:"),
-                SetAttribute(Attribute::Reset),
-                ResetColor,
-                Print(&display_message["Error:".len()..])
-            )?;
-        } else if display_message.starts_with("Info:") {
-            queue!(
-                out,
-                SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Blue),
-                Print("Info:"),
-                SetAttribute(Attribute::Reset),
-                ResetColor,
-                Print(&display_message["Info:".len()..])
-            )?;
-        } else if display_message.starts_with("Help:") {
-            queue!(
-                out,
-                SetAttribute(Attribute::Bold),
-                SetForegroundColor(Color::Cyan),
-                Print("Help:"),
-                SetAttribute(Attribute::Reset),
-                ResetColor,
-                Print(&display_message["Help:".len()..])
+                Print(&display_message[label.len()..])
             )?;
         } else {
             queue!(out, Print(display_message))?;
@@ -1243,8 +1419,32 @@ fn is_separator(c: char) -> bool {
 }
 
 fn main() -> io::Result<()> {
+    let _guard = RawModeGuard;
+
     let args: Vec<String> = env::args().collect();
+
+    match args.get(1).map(String::as_str) {
+        Some("--version" | "-v") => {
+            println!("rilo {} (https://github.com/wirenux/rilo)", RILO_VERSION);
+            return Ok(());
+        }
+        Some("--help" | "-h") => {
+            println!("rilo {} (https://github.com/wirenux/rilo)", RILO_VERSION);
+            println!("A code editor in the terminal\n");
+            println!("USAGE:");
+            println!("    rilo [FILE | -] [+LINE]\n");
+            println!("OPTIONS:");
+            println!("    -h, --help       Print this help");
+            println!("    -v, --version    Print the version");
+            return Ok(());
+        }
+        _ => {}
+    }
+
     let file_path = args.get(1);
+    let start_line: Option<usize> = args
+        .get(2)
+        .and_then(|a| a.strip_prefix("+").unwrap_or(a).parse().ok());
 
     let mut editor_config = EditorConfig::new()?;
 
@@ -1254,7 +1454,20 @@ fn main() -> io::Result<()> {
 
     // check for file
     if let Some(path) = file_path {
-        editor_config.open(path)?;
+        if path == "-" {
+            if io::stdin().is_terminal() {
+                disable_raw_mode()?;
+                eprintln!("rilo: '-' needs piped input, e.g. cat file | rilo -");
+                std::process::exit(1);
+            }
+            editor_config.open_stdin()?;
+        } else {
+            editor_config.open(path)?;
+        }
+
+        if let Some(line) = start_line {
+            editor_config.go_to_lines(line);
+        }
     }
 
     if editor_config.status_message.is_empty() {
@@ -1304,6 +1517,18 @@ fn main() -> io::Result<()> {
 
                 KeyCode::Char('s') if modifiers.contains(KeyModifiers::CONTROL) => {
                     editor_config.save()?
+                }
+
+                KeyCode::Char('g') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    editor_config.goto_prompt()?
+                }
+
+                KeyCode::Char('k') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    editor_config.comment_line();
+                }
+
+                KeyCode::Char('p') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    editor_config.command_prompt()?;
                 }
 
                 KeyCode::Right | KeyCode::Down => {
