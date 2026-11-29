@@ -433,7 +433,14 @@ impl EditorConfig {
         self.filename = path.to_string();
 
         self.select_syntax_highlight();
-        let content = fs::read_to_string(path)?;
+        let content = match fs::read_to_string(path) {
+            Ok(c) => c,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.set_status_message("Info: New file");
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
 
         self.rows = content
             .lines()
