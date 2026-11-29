@@ -691,13 +691,13 @@ impl EditorConfig {
 
         match fs::write(&self.filename, content) {
             Ok(()) => {
-                self.set_status_message(&format!("Info: {} bytes written to disk", len));
+                self.set_status_message(&format!("Info: {len} bytes written to disk"));
                 self.dirty = false;
                 Ok(())
             }
             Err(e) => {
-                self.set_status_message(&format!("Error: Can't save ! {}", e));
-                Err(e)
+                self.set_status_message(&format!("Error: Can't save ! {e}"));
+                Ok(())
             }
         }
     }
