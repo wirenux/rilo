@@ -428,7 +428,7 @@ impl EditorConfig {
         })
     }
 
-    fn open(&mut self, path: &str, lines: u16) -> io::Result<()> {
+    fn open(&mut self, path: &str) -> io::Result<()> {
         self.filename = path.to_string();
 
         self.select_syntax_highlight();
@@ -438,12 +438,6 @@ impl EditorConfig {
             .lines()
             .map(|line| EditorRow::new(line.to_string(), self.syntax, self.tab_stop))
             .collect();
-
-        if lines > self.rows.len() as u16 {
-            self.cursor_y = (self.rows.len() - 1) as u16;
-        } else {
-            self.cursor_y = lines;
-        }
 
         self.update_all_syntax();
         self.dirty = false;
@@ -904,7 +898,7 @@ impl EditorConfig {
         self.terminal_cols.saturating_sub(self.gutter_width())
     }
 
-    fn goto_lines(&mut self) -> io::Result<()> {
+    fn goto_prompt(&mut self) -> io::Result<()> {
         let Some(input) = self.prompt("Go to lines: {}")? else {
             return Ok(());
         };
@@ -914,8 +908,14 @@ impl EditorConfig {
             return Ok(());
         };
 
+        self.go_to_lines(line);
+
+        Ok(())
+    }
+
+    fn go_to_lines(&mut self, line: usize) {
         if self.rows.is_empty() {
-            return Ok(());
+            return;
         }
 
         let target = line.clamp(1, self.rows.len()) - 1;
@@ -923,8 +923,6 @@ impl EditorConfig {
 
         let row_len = self.rows[target].chars.chars().count() as u16;
         self.cursor_x = self.cursor_x.min(row_len);
-
-        Ok(())
     }
 }
 
@@ -1279,7 +1277,9 @@ fn is_separator(c: char) -> bool {
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
     let file_path = args.get(1);
-    let file_line: u16 = args.get(2).unwrap().parse().expect("Invalid Number");
+    let start_line: Option<usize> = args
+        .get(2)
+        .and_then(|a| a.strip_prefix("+").unwrap_or(a).parse().ok());
 
     let mut editor_config = EditorConfig::new()?;
 
@@ -1289,7 +1289,10 @@ fn main() -> io::Result<()> {
 
     // check for file
     if let Some(path) = file_path {
-        editor_config.open(path, file_line - 1)?;
+        editor_config.open(path)?;
+        if let Some(line) = start_line {
+            editor_config.go_to_lines(line);
+        }
     }
 
     if editor_config.status_message.is_empty() {
@@ -1342,7 +1345,7 @@ fn main() -> io::Result<()> {
                 }
 
                 KeyCode::Char('g') if modifiers.contains(KeyModifiers::CONTROL) => {
-                    editor_config.goto_lines()?
+                    editor_config.goto_prompt()?
                 }
 
                 KeyCode::Right | KeyCode::Down => {
