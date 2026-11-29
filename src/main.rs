@@ -47,11 +47,11 @@ const RUST_HL_KEYWORDS: &[&str] = &[
     "i64|", "i128|", "isize|", "str|", "u8|", "u16|", "u32|", "u64|", "u128|", "usize|",
 ];
 
-const PYTHON_HL_EXTENSION: &[&str] = &[".py", ".pyc"];
+const PYTHON_HL_EXTENSION: &[&str] = &[".py"];
 const PYTHON_HL_KEYWORDS: &[&str] = &[
     "and", "as", "assert", "async", "await", "break", "case", "class", "continue", "def", "del",
     "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is",
-    "lamba", "match", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with",
+    "lambda", "match", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with",
     "yield", "False", "True", "None", "int|", "float|", "bool|", "str|", "list|", "tuple|",
     "dict|", "set|",
 ];
@@ -955,12 +955,12 @@ impl EditorConfig {
     }
 
     fn goto_prompt(&mut self) -> io::Result<()> {
-        let Some(input) = self.prompt("Go to lines: {}")? else {
+        let Some(input) = self.prompt("Go to line: {}")? else {
             return Ok(());
         };
 
         let Ok(line) = input.trim().parse::<usize>() else {
-            self.set_status_message("Error: Not a valide number");
+            self.set_status_message("Error: Not a valid number");
             return Ok(());
         };
 
