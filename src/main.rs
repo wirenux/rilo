@@ -140,6 +140,14 @@ const HLDB: &[EditorSyntax] = &[
     },
 ];
 
+struct RawModeGuard;
+
+impl Drop for RawModeGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+    }
+}
+
 impl EditorRow {
     fn new(chars: String, syntax: Option<&EditorSyntax>, tab_stop: usize) -> Self {
         let mut row = Self {
@@ -1408,6 +1416,8 @@ fn is_separator(c: char) -> bool {
 }
 
 fn main() -> io::Result<()> {
+    let _guard = RawModeGuard;
+
     let args: Vec<String> = env::args().collect();
 
     match args.get(1).map(String::as_str) {
