@@ -40,8 +40,8 @@
 - [x] add --version / -v
 - [x] add --help / -h
 - [x] add `rilo file.rs +46` to open and go to the line (here the `+` is just decoration)
-- [ ] add input with pipe: `cat file | rilo -` (here the `-` say that we use the pipe entry)
-    - [ ] add open w/ stdin
+- [x] add input with pipe: `cat file | rilo -` (here the `-` say that we use the pipe entry)
+    - [x] add open w/ stdin
 - [ ] add command bar with ctrl-p
     - [ ] save
     - [ ] goto XX

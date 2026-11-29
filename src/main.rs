@@ -9,6 +9,7 @@ use crossterm::{
     },
     terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode, size},
 };
+use std::io::{IsTerminal, Read};
 use std::{
     env::{self},
     fs::File,
@@ -924,6 +925,20 @@ impl EditorConfig {
         let row_len = self.rows[target].chars.chars().count() as u16;
         self.cursor_x = self.cursor_x.min(row_len);
     }
+
+    fn open_stdin(&mut self) -> io::Result<()> {
+        let mut content = String::new();
+        io::stdin().read_to_string(&mut content)?;
+
+        self.rows = content
+            .lines()
+            .map(|line| EditorRow::new(line.to_string(), self.syntax, self.tab_stop))
+            .collect();
+
+        self.update_all_syntax();
+        self.dirty = true;
+        Ok(())
+    }
 }
 
 fn clear_screen() -> io::Result<()> {
@@ -1276,6 +1291,25 @@ fn is_separator(c: char) -> bool {
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
+
+    match args.get(1).map(String::as_str) {
+        Some("--version" | "-v") => {
+            println!("rilo {} (https://github.com/wirenux/rilo)", RILO_VERSION);
+            return Ok(());
+        }
+        Some("--help" | "-h") => {
+            println!("rilo {} (https://github.com/wirenux/rilo)", RILO_VERSION);
+            println!("A code editor in the terminal\n");
+            println!("USAGE:");
+            println!("    rilo [FILE | -] [+LINE]\n");
+            println!("OPTIONS:");
+            println!("    -h, --help       Print this help");
+            println!("    -v, --version    Print the version");
+            return Ok(());
+        }
+        _ => {}
+    }
+
     let file_path = args.get(1);
     let start_line: Option<usize> = args
         .get(2)
@@ -1289,7 +1323,17 @@ fn main() -> io::Result<()> {
 
     // check for file
     if let Some(path) = file_path {
-        editor_config.open(path)?;
+        if path == "-" {
+            if io::stdin().is_terminal() {
+                disable_raw_mode()?;
+                eprintln!("rilo: '-' needs piped input, e.g. cat file | rilo -");
+                std::process::exit(1);
+            }
+            editor_config.open_stdin()?;
+        } else {
+            editor_config.open(path)?;
+        }
+
         if let Some(line) = start_line {
             editor_config.go_to_lines(line);
         }
